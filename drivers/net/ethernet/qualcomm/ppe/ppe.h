@@ -13,6 +13,7 @@
 #include <linux/spinlock.h>
 
 #include "edma.h"
+#include "ppe_compat.h"
 #include "ppe_mac.h"
 
 /* The size of the VSI table of the SoC with the largest one. */

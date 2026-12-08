@@ -207,7 +207,7 @@ static int edmav1_irq_init(struct edmav1 *priv)
 {
 	const struct edmav1_soc_data *soc = priv->soc;
 	struct edma *edma = priv->edma;
-	int ret, i;
+	int i;
 
 	priv->rxfill_irq = edma_irq_get(edma, "rxfill_%u", soc->rxfill_ring);
 	if (priv->rxfill_irq < 0)
@@ -263,6 +263,17 @@ static int edmav1_irq_init(struct edmav1 *priv)
 		priv->txq[i].irq = irq;
 		priv->num_tx_queues++;
 	}
+
+	return 0;
+}
+
+/* The handlers schedule the queues' NAPIs, so the interrupts must be
+ * requested only once the NAPIs are added and the hardware is masked.
+ */
+static int edmav1_irq_request(struct edmav1 *priv)
+{
+	struct edma *edma = priv->edma;
+	int ret, i;
 
 	ret = edma_irq_request(edma, priv->rxfill_irq, edmav1_rxfill_irq_handle,
 			       priv, "edma_rxfill");
@@ -415,6 +426,10 @@ int edmav1_init(struct edma *edma)
 	for (i = 0; i < priv->num_rx_queues; i++)
 		netif_napi_add(edma->dummy, &priv->rxq[i].napi, edmav1_rx_napi);
 
+	ret = edmav1_irq_request(priv);
+	if (ret)
+		goto err_napi;
+
 	edma->priv = priv;
 	edma->caps = (struct edma_caps) {
 		.rx_queues = priv->num_rx_queues,
@@ -433,6 +448,16 @@ int edmav1_init(struct edma *edma)
 
 	return 0;
 
+err_napi:
+	edmav1_hw_stop(priv);
+	edmav1_rx_rings_drain(priv);
+	edmav1_tx_rings_drain(priv);
+
+	for (i = 0; i < priv->num_tx_queues; i++)
+		netif_napi_del(&priv->txq[i].napi);
+
+	for (i = 0; i < priv->num_rx_queues; i++)
+		netif_napi_del(&priv->rxq[i].napi);
 err_page_pool:
 	edmav1_page_pools_destroy(priv);
 	return ret;
