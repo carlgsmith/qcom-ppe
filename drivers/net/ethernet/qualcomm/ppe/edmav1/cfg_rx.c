@@ -225,6 +225,10 @@ void edmav1_rx_rings_drain(struct edmav1 *priv)
 	int i;
 
 	for (i = 0; i < priv->num_rx_queues; i++) {
+		/* The netmap buffers stay with the queue for the next fill. */
+		if (edmav1_netmap_on(&priv->rxq[i]))
+			edmav1_netmap_rx_drain(&priv->rxq[i]);
+
 		edmav1_ring_free(priv, &priv->rxq[i].rxdesc_ring,
 				 sizeof(struct edmav1_rxdesc));
 		edmav1_rx_ring_free(&priv->rxq[i], &priv->rxq[i].rxfill_ring,
