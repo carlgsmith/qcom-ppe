@@ -11,6 +11,7 @@
 #include <linux/clk.h>
 #include <linux/dma-mapping.h>
 #include <linux/etherdevice.h>
+#include <linux/module.h>
 #include <linux/of.h>
 #include <linux/of_irq.h>
 #include <linux/regmap.h>
@@ -21,13 +22,9 @@
 #include "edmav2/edma.h"
 #include "ppe.h"
 
-#define EDMA_DSA_HLEN		4
-
-/* The tag bytes after the two MAC addresses. The source or destination port
- * is in bits 7:3 of the second byte.
+/* The tag layout is in edma.h. A transmitted frame carries its destination
+ * port where a received frame carries its source port.
  */
-#define EDMA_DSA_PORT_SHIFT	3
-#define EDMA_DSA_PORT_MASK	0x1f
 
 /* The commands FROM_CPU (1) and FORWARD (3) have bit 6 set. */
 #define EDMA_DSA_CMD_FROM_CPU_BIT	BIT(6)
@@ -92,16 +89,10 @@ void edma_tx_tag_strip(struct sk_buff *skb)
  */
 static void edma_rx_tag_insert(struct sk_buff *skb, u8 src_port)
 {
-	u8 *tag;
-
 	skb_push(skb, ETH_HLEN);
 	skb_push(skb, EDMA_DSA_HLEN);
 	memmove(skb->data, skb->data + EDMA_DSA_HLEN, 2 * ETH_ALEN);
-	tag = skb->data + 2 * ETH_ALEN;
-	tag[0] = 0;
-	tag[1] = src_port << EDMA_DSA_PORT_SHIFT;
-	tag[2] = 0;
-	tag[3] = 0;
+	edma_rx_dsa_tag(skb->data + 2 * ETH_ALEN, src_port);
 	skb_pull(skb, ETH_HLEN);
 }
 
@@ -332,6 +323,35 @@ int edma_set_max_frame(struct edma *edma, unsigned int frame_size)
 		return -EOPNOTSUPP;
 	}
 }
+
+#ifdef CONFIG_QCOM_PPE_NETMAP
+/* The native adapter only receives, so an application that also opens the
+ * TX rings of the conduit needs the generic adapter, which netmap gives an
+ * interface without a native one.
+ */
+static bool native_netmap;
+module_param(native_netmap, bool, 0444);
+MODULE_PARM_DESC(native_netmap,
+		 "Give the conduit of the EDMA v1 a native netmap adapter, which only receives");
+
+/* Only the EDMA v1 has a native netmap adapter. The rings of the conduit
+ * carry the frames of every port, so it is the conduit that netmap opens.
+ */
+int edma_netmap_attach(struct edma *edma, struct net_device *netdev)
+{
+	if (!native_netmap || edma->gen != EDMA_V1 ||
+	    edma->tag_mode != EDMA_TAG_DSA)
+		return -EOPNOTSUPP;
+
+	return edmav1_netmap_attach(edma, netdev);
+}
+
+void edma_netmap_detach(struct edma *edma, struct net_device *netdev)
+{
+	if (edma->gen == EDMA_V1)
+		edmav1_netmap_detach(edma, netdev);
+}
+#endif
 
 const struct edma_stat_desc *edma_stats_layout(struct edma *edma,
 					       unsigned int *count)

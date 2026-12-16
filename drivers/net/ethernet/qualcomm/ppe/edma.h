@@ -230,6 +230,42 @@ void edma_rx_deliver(struct edma *edma, struct napi_struct *napi,
 		     struct sk_buff *skb, u8 src_port);
 void edma_tx_tag_strip(struct sk_buff *skb);
 
+/* The DSA tag that a received frame carries on the conduit in the DSA tag
+ * mode, after the two MAC addresses. The source port is in bits 7:3 of the
+ * second byte.
+ */
+#define EDMA_DSA_HLEN		4
+#define EDMA_DSA_PORT_SHIFT	3
+#define EDMA_DSA_PORT_MASK	0x1f
+
+static inline void edma_rx_dsa_tag(u8 *tag, u8 src_port)
+{
+	tag[0] = 0;
+	tag[1] = src_port << EDMA_DSA_PORT_SHIFT;
+	tag[2] = 0;
+	tag[3] = 0;
+}
+
+/* Native netmap support of the conduit in the DSA tag mode, so that a netmap
+ * user receives into netmap buffers straight from the rings. Without it,
+ * netmap falls back to its generic adapter.
+ */
+#ifdef CONFIG_QCOM_PPE_NETMAP
+int edma_netmap_attach(struct edma *edma, struct net_device *netdev);
+void edma_netmap_detach(struct edma *edma, struct net_device *netdev);
+#else
+static inline int edma_netmap_attach(struct edma *edma,
+				     struct net_device *netdev)
+{
+	return -EOPNOTSUPP;
+}
+
+static inline void edma_netmap_detach(struct edma *edma,
+				      struct net_device *netdev)
+{
+}
+#endif
+
 static inline int edma_read(struct edma *edma, u32 reg, u32 *val)
 {
 	return regmap_read(edma->regmap, EDMA_BASE_OFFSET + reg, val);

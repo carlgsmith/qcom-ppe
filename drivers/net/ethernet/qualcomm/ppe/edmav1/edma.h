@@ -90,6 +90,7 @@ struct edmav1_ring {
 
 #include "rx.h"
 #include "tx.h"
+#include "netmap.h"
 
 struct edmav1_stats {
 	u64 rx_untracked_page;
@@ -128,6 +129,9 @@ struct edmav1 {
 	 */
 	int rxfill_irq;
 	int misc_irq;
+
+	/* The native netmap adapter of the conduit, if it has one. */
+	struct edmav1_nm_adapter *nm;
 };
 
 /* Counted on the netdev that serves the conduit, if there is one. */

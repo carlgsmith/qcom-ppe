@@ -959,6 +959,11 @@ static int ppe_dsa_conduit_create(struct ppe_dsa_priv *priv)
 
 	priv->conduit = netdev;
 
+	/* Without the native adapter netmap uses its generic one. */
+	ret = edma_netmap_attach(edma, netdev);
+	if (ret && ret != -EOPNOTSUPP)
+		netdev_warn(netdev, "no native netmap support: %d\n", ret);
+
 	return 0;
 
 err_unregister:
@@ -971,6 +976,7 @@ err_free:
 
 static void ppe_dsa_conduit_destroy(struct ppe_dsa_priv *priv)
 {
+	edma_netmap_detach(priv->ppe_dev->edma, priv->conduit);
 	unregister_netdev(priv->conduit);
 	edma_unregister_netdev(priv->ppe_dev->edma, PPE_DSA_CPU_PORT);
 	free_netdev(priv->conduit);

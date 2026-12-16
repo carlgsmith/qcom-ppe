@@ -131,6 +131,10 @@ struct edmav1_rx_queue {
 	 * schedules the NAPI of the queue.
 	 */
 	int irq;
+	/* The rxfill ring holds netmap buffers and a netmap ring receives
+	 * the frames, see netmap.c.
+	 */
+	bool netmap;
 };
 
 irqreturn_t edmav1_rxdesc_irq_handle(int irq, void *ctx);

@@ -71,6 +71,9 @@ int edmav1_rx_fill(struct edmav1_rx_queue *rxq)
 	dma_addr_t dma;
 	u32 val;
 
+	if (edmav1_netmap_on(rxq))
+		return edmav1_netmap_rx_fill(rxq);
+
 	edma_read(priv->edma, EDMAV1_REG_RXFILL_PROD_IDX(ring), &val);
 	prod = val & EDMAV1_RXFILL_PROD_IDX_MASK & (rxfill_ring->count - 1);
 
@@ -277,6 +280,9 @@ int edmav1_rx_napi(struct napi_struct *napi, int budget)
 	const struct edmav1_soc_data *soc = priv->soc;
 	u8 ring = rxq->ring_index;
 	int done;
+
+	if (edmav1_netmap_on(rxq))
+		return edmav1_netmap_rx_napi(rxq, budget);
 
 	done = edmav1_clean_rx(rxq, budget);
 

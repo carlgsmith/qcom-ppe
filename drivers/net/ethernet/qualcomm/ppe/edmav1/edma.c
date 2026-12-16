@@ -328,8 +328,16 @@ int edmav1_set_max_frame(struct edma *edma, unsigned int frame_size)
 	u8 old_order = priv->rx_page_order;
 	int ret, restore;
 
+	/* A queue that netmap receives on keeps its netmap buffers. */
+	ret = edmav1_netmap_check_frame(priv, frame_size);
+	if (ret)
+		return ret;
+
 	if (new_order == old_order)
 		return 0;
+
+	/* netmap must not read the rings while they are replaced. */
+	edmav1_netmap_rings_stop(priv);
 
 	/* The pages go back to the pool that they came from, so the rings
 	 * are emptied before the pools are replaced.
@@ -341,7 +349,7 @@ int edmav1_set_max_frame(struct edma *edma, unsigned int frame_size)
 
 	ret = edmav1_rebuild(priv, new_order);
 	if (!ret)
-		return 0;
+		goto out;
 
 	dev_err(edma->dev, "failed to resize the receive buffers: %d\n", ret);
 
@@ -349,9 +357,11 @@ int edmav1_set_max_frame(struct edma *edma, unsigned int frame_size)
 	if (restore) {
 		dev_err(edma->dev, "failed to restore the receive buffers: %d\n",
 			restore);
-		return restore;
+		ret = restore;
 	}
 
+out:
+	edmav1_netmap_rings_start(priv);
 	return ret;
 }
 
